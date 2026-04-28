@@ -1,0 +1,18 @@
+/.idea/
+/.vscode/
+
+# Env / secrets
+.env
+*.env
+
+# Build outputs
+/yoyosound
+/yoyosound.exe
+*.app/
+*.exe
+
+# Local build artifacts
+/output/
+/fyne-cross/
+/Icon.png
+
