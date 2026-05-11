@@ -1,41 +1,42 @@
 package stylemap
 
 type Style struct {
-	ID          string
-	Label       string
-	MurekaPrompt string
+	ID           string
+	Label        string // UI display (matches 风格标签提示词调优列表.xlsx 风格名称)
+	MurekaPrompt string // upstream song/generate prompt fragment (English, tuned)
 }
 
 var Styles = []Style{
-	{ID: "cn_pop", Label: "华语流行", MurekaPrompt: "华语流行"},
-	{ID: "lyrical_rnb", Label: "抒情R&B", MurekaPrompt: "抒情R&B"},
-	{ID: "emo_pop", Label: "emo pop", MurekaPrompt: "emo pop"},
-	{ID: "city_love_song", Label: "城市情歌", MurekaPrompt: "城市情歌"},
-	{ID: "ost_style", Label: "OST风格歌曲", MurekaPrompt: "OST风格歌曲"},
-	{ID: "melodic_rap", Label: "Melodic Rap（旋律说唱）", MurekaPrompt: "Melodic Rap（旋律说唱）"},
-	{ID: "trap", Label: "Trap", MurekaPrompt: "Trap"},
-	{ID: "drill", Label: "Drill", MurekaPrompt: "Drill"},
-	{ID: "emo_rap", Label: "Emo Rap", MurekaPrompt: "Emo Rap"},
-	{ID: "campus_rap", Label: "校园说唱", MurekaPrompt: "校园说唱"},
-	{ID: "guochao_rap", Label: "国潮说唱", MurekaPrompt: "国潮说唱"},
-	{ID: "ancient_style", Label: "古风歌", MurekaPrompt: "古风歌"},
-	{ID: "guofeng_pop", Label: "国风流行", MurekaPrompt: "国风流行"},
-	{ID: "opera_mix", Label: "戏腔融合", MurekaPrompt: "戏腔融合"},
-	{ID: "dunhuang_style", Label: "敦煌风", MurekaPrompt: "敦煌风"},
-	{ID: "shanhaijing_style", Label: "山海经风", MurekaPrompt: "山海经风"},
-	{ID: "cyber_guofeng", Label: "赛博国风", MurekaPrompt: "赛博国风"},
-	{ID: "guofeng_edm", Label: "国风电子舞曲", MurekaPrompt: "国风电子舞曲"},
-	{ID: "edm", Label: "EDM", MurekaPrompt: "EDM"},
-	{ID: "future_bass", Label: "Future Bass", MurekaPrompt: "Future Bass"},
-	{ID: "house", Label: "House", MurekaPrompt: "House"},
-	{ID: "phonk", Label: "Phonk", MurekaPrompt: "Phonk"},
-	{ID: "hyperpop", Label: "Hyperpop", MurekaPrompt: "Hyperpop"},
-	{ID: "neo_soul", Label: "Neo-Soul", MurekaPrompt: "Neo-Soul"},
-	{ID: "lofi_rnb", Label: "Lo-fi R&B", MurekaPrompt: "Lo-fi R&B"},
-	{ID: "chill_rnb", Label: "Chill R&B", MurekaPrompt: "Chill R&B"},
-	{ID: "emo_rock", Label: "Emo Rock", MurekaPrompt: "Emo Rock"},
-	{ID: "campus_band", Label: "校园乐队风", MurekaPrompt: "校园乐队风"},
-	{ID: "pop_rock", Label: "流行摇滚", MurekaPrompt: "流行摇滚"},
+	{ID: "mandarin_sad_ballad", Label: "伤心情歌", MurekaPrompt: "Mandarin sad emotional love ballad, slow tempo, minor key, intimate and heartbreaking mood. Piano-driven arrangement with warm pads, soft strings, gentle drums, emotional chorus and expressive vocal melody. Clean modern pop production, close vocal feeling, suitable for sorrowful romantic lyrics. Avoid EDM drop, aggressive rap, happy major-key mood, childish sound."},
+	{ID: "mandarin_anthem", Label: "正能量", MurekaPrompt: "Grand Mandarin pop anthem using classic 6-4-1-5 chord progression, emotional and uplifting, mid-tempo, wide singable chorus, cinematic pop arrangement. Piano foundation, orchestral strings, powerful drums, bright synth layers, strong build-up from verse to chorus, radio-ready C-pop production. Expansive, inspiring and memorable. Avoid dark trap, aggressive rap, minimal lo-fi sound."},
+	{ID: "c_pop", Label: "C-POP", MurekaPrompt: "Modern C-pop, Mandarin mainstream pop arrangement, emotional melody, clean piano or guitar foundation, polished drums, warm bass and memorable chorus. Smooth verse, radio-friendly structure, heartfelt and accessible mood, high-quality commercial Chinese pop production. Avoid aggressive drill, raw underground sound, overly experimental arrangement."},
+	{ID: "k_pop", Label: "K-POP", MurekaPrompt: "K-pop style modern pop, polished idol-pop production, catchy hook, bright synths, layered harmonies, dynamic arrangement, dance-pop energy and strong pre-chorus build-up. Explosive chorus, stylish youthful atmosphere, clean drums, commercial radio-ready mix. Avoid raw underground rap, lo-fi sound, slow acoustic-only arrangement."},
+	{ID: "j_pop", Label: "J-POP", MurekaPrompt: "J-pop style pop song, bright emotional melody, energetic band-pop or synth-pop arrangement, colorful chord progression, expressive chorus and fast melodic movement. Piano, guitar and synth layers, uplifting yet emotional mood, anime or youth-drama atmosphere, polished Japanese pop production. Avoid dark drill, heavy trap, minimal lo-fi loop."},
+	{ID: "upbeat_happy_pop", Label: "欢快流行", MurekaPrompt: "Upbeat happy pop song, bright major key, cheerful and catchy melody, lively drums, acoustic guitar or bright synths, positive mood and easy sing-along chorus. Clean modern pop production, sunny and energetic atmosphere, suitable for joyful lyrics and short video use. Avoid sad minor mood, dark trap elements, aggressive rap."},
+	{ID: "cinematic_ost", Label: "OST影视歌曲", MurekaPrompt: "Cinematic OST theme song, emotional film soundtrack style, dramatic arrangement, piano and orchestral strings, wide dynamic build-up, heartfelt verse and grand chorus. Cinematic percussion, atmospheric pads, narrative and visual mood, suitable for movie or drama theme song. Avoid club beat, aggressive rap, simple loop-based production."},
+	{ID: "old_school_rap", Label: "Old School Rap", MurekaPrompt: "Old school hip-hop rap, 90s classic rap style, steady mid-tempo groove, boom bap drum breaks, vinyl texture, simple bassline, DJ scratch elements, raw street storytelling mood. Confident rhythmic rap delivery, clear beat pocket, old-school cypher feeling. Avoid trap hi-hats, sliding 808, EDM drop, glossy idol-pop chorus."},
+	{ID: "boombap", Label: "Boombap", MurekaPrompt: "Classic boom bap hip-hop, punchy kick and snare, dusty sample loop, vinyl crackle, warm bassline and head-nodding rhythm. 90s underground rap mood, raw sample-based production, clear rap focus. Avoid trap hi-hats, sliding 808, glossy pop chorus."},
+	{ID: "conscious_rap", Label: "Conscious Rap", MurekaPrompt: "Conscious hip-hop rap, thoughtful and socially aware, reflective storytelling, serious lyrical mood. Warm boom bap drums, soulful samples, jazz-influenced chords, mellow bassline, clear vocal focus, restrained but emotional production. Suitable for lyrics about society, life, struggle, justice, self-awareness and personal truth. Avoid party trap, drill aggression, shallow pop hook."},
+	{ID: "pop_rap", Label: "Pop Rap", MurekaPrompt: "Pop rap, catchy melodic hook, accessible rap verses, bright modern pop production, smooth drums, polished synths and singable chorus. Mainstream radio-friendly structure, clean vocal-forward mix, emotional or upbeat commercial mood. Avoid overly aggressive drill, underground raw sound, complex jazz arrangement."},
+	{ID: "jazz_rap", Label: "Jazz Rap", MurekaPrompt: "Jazz rap, smooth hip-hop groove, live jazz-influenced drums, upright bass or warm electric bass, jazzy piano chords, saxophone or trumpet textures. Laid-back flow, sophisticated and relaxed atmosphere, organic warm mix. Avoid heavy trap 808, EDM drop, aggressive drill rhythm."},
+	{ID: "g_funk", Label: "G-Funk", MurekaPrompt: "West Coast G-Funk hip-hop, smooth laid-back groove, funky bassline, high-pitched synth lead, talkbox-style texture, warm Rhodes keys and relaxed cruising mood. 90s west coast vibe, clean rhythmic rap delivery, sunny but cool urban atmosphere. Avoid drill 808, dark trap mood, aggressive hardcore drums."},
+	{ID: "trap_rap", Label: "Trap Rap", MurekaPrompt: "Hard trap rap, aggressive modern hip-hop, heavy distorted 808 bass, rapid rolling hi-hats, dark synth lead, punchy snare, tense atmosphere, strong rap verses and powerful catchy hook. Confident, cold, ruthless and high-energy street mood, polished but gritty mix. Avoid pop sweetness, soft R&B chords, acoustic guitar, old-school boom bap, EDM drop."},
+	{ID: "drill_rap", Label: "Drill Rap", MurekaPrompt: "Dark drill rap, sliding 808 bass, syncopated drill hi-hats, cold piano or string loop, tense urban atmosphere, punchy snare and dramatic pauses. Aggressive rhythmic bounce, street energy, hard-hitting modern drill mix. Avoid happy pop chords, soft acoustic ballad, old-school boom bap groove."},
+	{ID: "melodic_rap", Label: "Melodic Rap", MurekaPrompt: "Melodic rap, emotional rap verses with sung melodic hook, modern trap-soul beat, atmospheric pads, soft piano or guitar loop, warm 808 bass and catchy topline melody. Smooth introspective mood, slight autotune-style vocal production, polished modern rap mix. Avoid hardcore shouting, old-school raw drums, EDM drop."},
+	{ID: "emo_rap", Label: "Emo Rap", MurekaPrompt: "Emo rap, melancholic melodic rap, sad guitar or piano loop, atmospheric trap drums, warm 808 bass and vulnerable emotional mood. Introspective lyrics, sung rap hook, spacious reverb and modern sad rap production. Avoid happy pop chorus, aggressive hardcore delivery, bright dance-pop energy."},
+	{ID: "pluggnb", Label: "Pluggnb", MurekaPrompt: "Pluggnb rap, dreamy and melodic, soft plugg drums, bright arpeggiated synths, R&B chord colors, airy atmosphere and smooth melodic rap flow. Emotional but stylish mood, glossy underground internet rap production, warm 808 bass and floating topline melody. Avoid aggressive drill, acoustic pop ballad, old-school boom bap."},
+	{ID: "jersey_club", Label: "Jersey Club", MurekaPrompt: "Drill-influenced Jersey Club / aggressive / bouncy / sliding 808 / chopped vocal stabs / dark drill energy / hard-hitting"},
+	{ID: "memphis_rap", Label: "Memphis Rap", MurekaPrompt: "Memphis rap inspired hip-hop, dark southern underground vibe, gritty lo-fi texture, heavy bass, eerie synth or horror-like sample, repetitive hypnotic rhythm and raw street atmosphere. Phonk-influenced energy, punchy drums, sinister mood. Avoid glossy pop hook, soft R&B ballad, bright happy chords."},
+	{ID: "hardcore_rap", Label: "Hardcore Rap", MurekaPrompt: "Hardcore rap, aggressive and intense, heavy drums, dark bassline, gritty samples or distorted synths, raw street energy and confrontational mood. Forceful rhythmic delivery, powerful low-end, minimal melodic softness, punchy mix. Avoid cute pop hook, smooth R&B atmosphere, cheerful chords."},
+	{ID: "pop_rnb", Label: "流行R&B", MurekaPrompt: "Modern Pop R&B, smooth and emotional, clean mainstream production, warm R&B chords, soft drums, groovy bassline, atmospheric pads, catchy pop chorus and soulful melodic verses. Polished vocal-forward mix, romantic and stylish mood, suitable for love songs, emotional storytelling and commercial radio-ready tracks. Avoid aggressive rap, drill drums, heavy rock guitars, EDM drop, old-school raw sound."},
+	{ID: "rap_rock", Label: "摇滚说唱", MurekaPrompt: "Rap rock, aggressive rap verses with rock chorus, distorted electric guitars, live drums, heavy bass and rebellious attitude. Modern rock-hip-hop fusion, powerful hook, energetic band arrangement, punchy mix. Avoid soft piano ballad, pure trap beat, cute pop sound."},
+	{ID: "sichuan_experimental_rap", Label: "实验说唱", MurekaPrompt: "Sichuan dialect rap, Chinese regional hip-hop, playful and streetwise attitude, rhythmic Mandarin-Sichuan dialect flow, punchy modern rap beat with local street flavor, catchy hook and humorous or sharp lyrical energy. Urban Chinese rap production, confident delivery, strong groove. Avoid generic C-pop ballad, idol-pop sweetness, slow piano-only arrangement."},
+	{ID: "guofeng_trap", Label: "国风Trap", MurekaPrompt: "Zhongguo Feng trap fusion, Mandarin rap flow over modern trap drums, heavy 808 bass, crisp hi-hats, pentatonic hooks, layered Chinese timbres (guzheng arps, pipa plucks, dizi accents, subtle erhu). Cinematic east-meets-west street mood, polished aggressive mix. Avoid Western-only trap with no Chinese instruments, bubblegum pop, acoustic folk ballad, EDM festival drop, pure boom bap."},
+	{ID: "guofeng_drill", Label: "国风Drill", MurekaPrompt: "Chinese wind drill, sliding sub bass, syncopated drill hi-hats, cold tense atmosphere, pentatonic or minor stabs with guzheng or pipa hits, sparse icy pads, aggressive rap delivery and dramatic pauses. Hard-hitting drill with clear Chinese sonic identity. Avoid cheerful major-key pop, soft R&B ballad, acoustic-only groove, old-school vinyl boom bap."},
+	{ID: "zhongguo_feng", Label: "中国风", MurekaPrompt: "Zhongguo Feng Mandarin pop fusion, emotional accessible melody, modern pop drums and bass with traditional Chinese instruments (guzheng, erhu, pipa, dizi) in verses and hooks, optional cinematic strings. Poetic nostalgic romantic mood for Chinese lyrical themes. Avoid drill-only with no traditional color, metal guitars, raw lo-fi underground mix, Western country or Latin cues."},
+	{ID: "phonk", Label: "Phonk", MurekaPrompt: "Phonk, dark and aggressive drift music style, Memphis rap influenced, cowbell melody, heavy distorted 808 bass, punchy drums, gritty lo-fi texture, eerie vocal chops, hypnotic rhythm, raw underground street atmosphere, high-energy and dangerous mood. Suitable for drift, racing, night city, street culture, gym, cool montage and powerful rap lyrics. Avoid bright happy pop chords, soft R&B mood, acoustic ballad, clean idol-pop sound, EDM festival drop."},
+	{ID: "future_bass", Label: "Future Bass", MurekaPrompt: "Future Bass, emotional and uplifting electronic pop style, lush detuned synth chords, bright supersaw layers, sidechain pumping, melodic vocal chops, warm sub bass, crisp drums, wide stereo atmosphere and explosive euphoric chorus drop. Dreamy, youthful, colorful, romantic and cinematic mood, suitable for emotional pop vocals, love songs, anime-style youth themes, travel videos and inspirational lyrics. Avoid dark drill rhythm, heavy trap aggression, rock guitar dominance, lo-fi muddy sound, traditional ballad-only arrangement."},
+	{ID: "edm", Label: "EDM", MurekaPrompt: "EDM, high-energy electronic dance music, powerful four-on-the-floor kick, big synth leads, driving bassline, risers, impacts, build-up and explosive festival drop. Bright, energetic, exciting and club-ready mood, polished modern electronic production, wide stereo mix, strong dance rhythm and catchy melodic hook. Suitable for party, festival, sports, gaming, commercial videos and energetic vocals. Avoid acoustic ballad, old-school boom bap, traditional folk arrangement, soft piano-only mood, overly slow tempo."},
 }
 
 func Labels() []string {
@@ -54,4 +55,3 @@ func ByLabel(label string) (Style, bool) {
 	}
 	return Style{}, false
 }
-

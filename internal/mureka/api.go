@@ -3,12 +3,15 @@ package mureka
 import (
 	"context"
 	"encoding/json"
+	"strings"
 )
 
 func (c *Client) VocalClone(ctx context.Context, filePath string) (any, []byte, error) {
+	// Vocal cloning endpoint path can differ between doc versions.
+	// We follow Mureka support's guidance: POST /v1/song/vocal-clone.
 	// Response schema is "object" in docs; we return generic + raw for transparency.
 	var resp any
-	_, raw, err := c.doMultipartFile(ctx, "POST", "/v1/vocal/clone", "file", filePath, nil, &resp)
+	_, raw, err := c.doMultipartFile(ctx, "POST", "/v1/song/vocal-clone", "file", filePath, nil, &resp)
 	return resp, raw, err
 }
 
@@ -32,7 +35,9 @@ func (c *Client) LyricsGenerate(ctx context.Context, prompt string) (*LyricsGene
 	return &out, raw, nil
 }
 
-func (c *Client) SongGenerate(ctx context.Context, req SongGenerateRequest) (*TaskInfo, []byte, error) {
+// SongGenerateBody returns the exact JSON object fields sent to POST /v1/song/generate
+// (same shape as the wire request body).
+func (c *Client) SongGenerateBody(req SongGenerateRequest) map[string]any {
 	body := map[string]any{
 		"lyrics": req.Lyrics,
 		"model":  req.Model,
@@ -41,9 +46,30 @@ func (c *Client) SongGenerate(ctx context.Context, req SongGenerateRequest) (*Ta
 	if req.N > 0 {
 		body["n"] = req.N
 	}
-	if req.VocalID != "" && c.SongGenerateVocalFieldName != "" {
-		body[c.SongGenerateVocalFieldName] = req.VocalID
+	if vid := strings.TrimSpace(req.VocalID); vid != "" {
+		key := strings.TrimSpace(c.SongGenerateVocalFieldName)
+		if key == "" {
+			key = "vocal_id"
+		}
+		body[key] = vid
 	}
+	if strings.TrimSpace(req.ReferenceID) != "" {
+		body["reference_id"] = strings.TrimSpace(req.ReferenceID)
+	}
+	return body
+}
+
+// SongGenerateBodyJSON is SongGenerateBody marshaled with json.MarshalIndent for display/logging.
+func (c *Client) SongGenerateBodyJSON(req SongGenerateRequest) (string, error) {
+	b, err := json.MarshalIndent(c.SongGenerateBody(req), "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func (c *Client) SongGenerate(ctx context.Context, req SongGenerateRequest) (*TaskInfo, []byte, error) {
+	body := c.SongGenerateBody(req)
 	var out TaskInfo
 	_, raw, err := c.doJSON(ctx, "POST", "/v1/song/generate", body, &out)
 	if err != nil {

@@ -21,8 +21,8 @@ type Client struct {
 	APIKey     string
 	HTTPClient *http.Client
 
-	// SongGenerateVocalFieldName controls how we attach a vocal id into song generate body.
-	// Default: "vocal_id". If empty, vocal id will not be sent.
+	// SongGenerateVocalFieldName is the JSON key for vocal id on song/generate (default "vocal_id").
+	// If empty, SongGenerateBody still sends vocal_id using the official key name.
 	SongGenerateVocalFieldName string
 }
 

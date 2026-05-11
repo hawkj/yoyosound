@@ -14,8 +14,11 @@ type SongGenerateRequest struct {
 	Model  string `json:"model"`
 	Prompt string `json:"prompt"`
 
-	// VocalID is attached dynamically based on Client.SongGenerateVocalFieldName.
+	// VocalID is sent as vocal_id (from files/upload purpose=vocal), key from Client.SongGenerateVocalFieldName.
 	VocalID string `json:"-"`
+
+	// ReferenceID is sent as reference_id (from files/upload purpose=reference).
+	ReferenceID string `json:"-"`
 
 	// N is how many songs to generate (defaults to 2, maximum 3 on the API side).
 	// We set it explicitly in demo to control cost.

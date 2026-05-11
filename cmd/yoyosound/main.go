@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -24,14 +26,17 @@ import (
 	"yoyosound/internal/stylemap"
 )
 
-// Build-time injection (recommended): go build -ldflags "-X main.builtinAPIKey=op_xxx"
-var builtinAPIKey string
+// murekaTestAPIKey is the default API key compiled into this demo (test key).
+const murekaTestAPIKey = "op_68vkfovwogd10o380yiptd7yqstblewm2"
+
+// maxSongLyricsRunes is the Mureka song/generate limit for the lyrics field.
+const maxSongLyricsRunes = 3000
 
 type uiState struct {
 	mu sync.Mutex
 
 	filePath string
-	vocalID  string
+	vocalID    string
 	taskID   string
 	audioURL string
 
@@ -47,13 +52,19 @@ func main() {
 	// Setting a stable app ID avoids preference warnings in Fyne.
 	a := app.NewWithID("yoyosound.demo")
 	w := a.NewWindow("YoyoSound Demo (Mureka)")
-	w.Resize(fyne.NewSize(900, 700))
+	w.Resize(fyne.NewSize(1000, 820))
 
 	st := &uiState{}
 
 	// Inputs
-	fileLabel := widget.NewLabel("No file selected")
-	chooseBtn := widget.NewButton("Choose vocal sample (mp3/m4a)", func() {
+	fileLabel := widget.NewLabel("No file selected (optional)")
+	vocalAudioHint := widget.NewLabel("Optional vocal sample (mp3 or m4a): purpose=vocal; API extracts vocal and uses about 15–30 seconds (excess trimmed), per Mureka upload docs. Ignored if Vocal ID below is non-empty.")
+	vocalAudioHint.Wrapping = fyne.TextWrapWord
+	vocalIDEntry := widget.NewEntry()
+	vocalIDEntry.SetPlaceHolder("Paste vocal_id (e.g. from POST /v1/vocal/clone) — optional")
+	vocalIDHint := widget.NewLabel("If set, this value is sent as vocal_id on song/generate and the vocal file upload step is skipped. If both this field and a local vocal file are set, only this vocal_id is used (clone / external flow wins). This main demo does not call the clone API yet; a separate tool to obtain vocal_id via vocal clone will come later.")
+	vocalIDHint.Wrapping = fyne.TextWrapWord
+	chooseBtn := widget.NewButton("Choose vocal sample (optional, mp3 / m4a)", func() {
 		fd := dialog.NewFileOpen(func(rc fyne.URIReadCloser, err error) {
 			if err != nil {
 				appendLog(st, fmt.Sprintf("file.open error: %v", err))
@@ -74,46 +85,44 @@ func main() {
 		fd.Show()
 	})
 
-	themeEntry := widget.NewEntry()
-	themeEntry.SetPlaceHolder("Theme (e.g. 生日祝福)")
-	themeEntry.SetText("你好世界，写给某个曾并肩的人：霓虹街头、晚风、重启、坚持")
+	songTitleEntry := widget.NewEntry()
+	songTitleEntry.SetPlaceHolder("e.g. Neon Streets")
 
-	moodEntry := widget.NewEntry()
-	moodEntry.SetPlaceHolder("Mood (e.g. warm)")
-	moodEntry.SetText("warm")
-
-	langEntry := widget.NewEntry()
-	langEntry.SetPlaceHolder("Language (e.g. zh/en/ja)")
-	langEntry.SetText("zh")
-
-	styleSelect := widget.NewSelect(stylemap.Labels(), func(string) {})
-	if len(stylemap.Styles) > 0 {
-		styleSelect.SetSelected(stylemap.Styles[0].Label)
-	}
+	styleOptions := append([]string{prompt.NoStyleLabel}, stylemap.Labels()...)
+	styleSelect := widget.NewSelect(styleOptions, func(string) {})
+	styleSelect.SetSelected(prompt.NoStyleLabel)
 
 	modelOptions := []string{"auto", "mureka-7.6", "mureka-o2", "mureka-8", "mureka-9"}
 	modelSelect := widget.NewSelect(modelOptions, func(string) {})
-	modelSelect.SetSelected("auto")
+	modelSelect.SetSelected("mureka-9")
+
+	userPromptEntry := widget.NewMultiLineEntry()
+	userPromptEntry.SetPlaceHolder("Extra direction (optional, e.g. hip-hop, more energy; merged with Style in API prompt; max 1024 chars total)")
+	userPromptEntry.SetMinRowsVisible(3)
 
 	userLyrics := widget.NewMultiLineEntry()
-	userLyrics.SetPlaceHolder("Your lyrics here (used when mode=User)")
-	userLyrics.SetText(strings.TrimSpace(`
-你好世界，晚风吹过街
-我把心事写在灯火边
-人海里我们擦肩一瞬间
-却像回声在胸口盘旋
-`))
+	userLyrics.SetPlaceHolder("Your lyrics here (required for song generation)")
 	userLyrics.Enable()
+
+	genLyricsBtn := widget.NewButton("Generate lyrics…", func() {
+		showLyricsGenerateDialog(w, st, userLyrics)
+	})
+
+	lyricsLengthHint := widget.NewLabel("Lyrics must not exceed 3000 characters (Unicode code points), per the Mureka song API.")
+	lyricsLengthHint.Wrapping = fyne.TextWrapWord
 
 	// Outputs
 	summaryBox := NewReadOnlyEntry(true)
 	summaryBox.SetPlaceHolder("Request summary will appear here...")
+	summaryBox.SetMinRowsVisible(14)
 
 	lastPollBox := NewReadOnlyEntry(true)
 	lastPollBox.SetPlaceHolder("Last poll snapshot will appear here...")
+	lastPollBox.SetMinRowsVisible(5)
 
 	logBox := NewReadOnlyEntry(true)
 	logBox.SetPlaceHolder("Logs...")
+	logBox.SetMinRowsVisible(8)
 
 	audioURLLabel := NewReadOnlyEntry(false)
 	audioURLLabel.SetPlaceHolder("audioUrl...")
@@ -140,7 +149,7 @@ func main() {
 			}
 			appendLog(st, "download.saved: "+wc.URI().Path())
 		}, w)
-		save.SetFileName("song.mp3")
+		save.SetFileName(downloadDefaultFileName(songTitleEntry.Text))
 		save.Show()
 	})
 	downloadBtn.Disable()
@@ -218,15 +227,14 @@ func main() {
 				resultStatus.SetText("")
 			})
 
-			fp := func() string { st.mu.Lock(); defer st.mu.Unlock(); return st.filePath }()
-			if strings.TrimSpace(fp) == "" {
-				fail("please choose a vocal sample first", fmt.Errorf("no file selected"))
-				return
+			fp := strings.TrimSpace(func() string { st.mu.Lock(); defer st.mu.Unlock(); return st.filePath }())
+			pastedVocalID := strings.TrimSpace(vocalIDEntry.Text)
+			if fp != "" && pastedVocalID == "" {
+				if err := validateVocalUpload(fp); err != nil {
+					fail("invalid vocal audio", err)
+					return
+				}
 			}
-	if err := validateVocalSample(fp); err != nil {
-				fail("invalid vocal sample", err)
-		return
-	}
 
 			c, err := newMurekaClient()
 			if err != nil {
@@ -235,55 +243,83 @@ func main() {
 			}
 
 			in := prompt.Inputs{
-				Theme:      themeEntry.Text,
+				SongTitle:  songTitleEntry.Text,
 				StyleLabel: styleSelect.Selected,
-				Mood:       moodEntry.Text,
-				Language:   langEntry.Text,
+				UserPrompt: userPromptEntry.Text,
 			}
-			built := prompt.Build(in)
+			built, err := prompt.Build(in)
+			if err != nil {
+				fail("prompt template", err)
+				return
+			}
 			st.mu.Lock()
 			st.promptFinal = built.PromptFinal
 			st.modelSelected = strings.TrimSpace(modelSelect.Selected)
 			st.mu.Unlock()
 
-			// Summary (must show prompt)
-			sum := buildSummary(fp, in, built, "User", userLyrics.Text, c, strings.TrimSpace(modelSelect.Selected), 1)
-			st.mu.Lock()
-			st.requestSummary = sum
-			st.mu.Unlock()
-			runOnUI(w, func() { summaryBox.SetText(sum) })
-
-			appendLog(st, "step.vocal.upload: POST /v1/files/upload (purpose=vocal)")
-			up, uRaw, err := c.FilesUpload(ctx, "vocal", fp)
-			appendLog(st, "step.vocal.upload.raw: "+mureka.PrettyJSON(uRaw))
-			if err != nil {
-				fail("failed to upload vocal sample (files/upload)", err)
-				return
+			var vid string
+			if pastedVocalID != "" {
+				vid = pastedVocalID
+				appendLog(st, "step.vocal: using pasted vocal_id (skipping files/upload)")
+				if fp != "" {
+					appendLog(st, "step.vocal.note: vocal file selected but ignored (pasted vocal_id takes precedence)")
+				}
+				appendLog(st, "vocal_id: "+vid)
+				st.mu.Lock()
+				st.vocalID = vid
+				st.mu.Unlock()
+			} else if fp != "" {
+				appendLog(st, "step.vocal.upload: POST /v1/files/upload (purpose=vocal)")
+				up, uRaw, err := c.FilesUpload(ctx, "vocal", fp)
+				appendLog(st, "step.vocal.upload.raw: "+mureka.PrettyJSON(uRaw))
+				if err != nil {
+					fail("failed to upload vocal audio (files/upload)", err)
+					return
+				}
+				vid = strings.TrimSpace(up.ID)
+				if vid == "" {
+					fail("vocal id is empty", fmt.Errorf("empty vocal id"))
+					return
+				}
+				appendLog(st, "vocal_id: "+vid)
+				st.mu.Lock()
+				st.vocalID = vid
+				st.mu.Unlock()
+			} else {
+				appendLog(st, "step.vocal: skipped (no pasted vocal_id, no vocal sample file)")
+				st.mu.Lock()
+				st.vocalID = ""
+				st.mu.Unlock()
 			}
-			vocalID := strings.TrimSpace(up.ID)
-			if vocalID == "" {
-				fail("files/upload returned empty id", fmt.Errorf("empty id"))
-				return
-			}
-			appendLog(st, "vocal_id: "+vocalID)
-			st.mu.Lock()
-			st.vocalID = vocalID
-			st.mu.Unlock()
 
 			lyricsText := strings.TrimSpace(userLyrics.Text)
 			if lyricsText == "" {
 				fail("lyrics text is empty", fmt.Errorf("lyrics is required"))
 				return
 			}
+			if n := utf8.RuneCountInString(lyricsText); n > maxSongLyricsRunes {
+				fail("lyrics too long", fmt.Errorf("lyrics must be at most %d characters (got %d)", maxSongLyricsRunes, n))
+				return
+			}
+
+			sgReq := mureka.SongGenerateRequest{
+				Lyrics: lyricsText,
+				Model:  strings.TrimSpace(modelSelect.Selected),
+				Prompt: built.PromptFinal,
+				N:      1,
+			}
+			if vid != "" {
+				sgReq.VocalID = vid
+			}
+
+			sum := buildSummary(fp, pastedVocalID, in, built, c, sgReq)
+			st.mu.Lock()
+			st.requestSummary = sum
+			st.mu.Unlock()
+			runOnUI(w, func() { summaryBox.SetText(sum) })
 
 			appendLog(st, "step.song.generate: POST /v1/song/generate")
-			task, sRaw, err := c.SongGenerate(ctx, mureka.SongGenerateRequest{
-				Lyrics:  lyricsText,
-				Model:   strings.TrimSpace(modelSelect.Selected),
-				Prompt:  built.PromptFinal,
-				VocalID: vocalID,
-				N:       1,
-			})
+			task, sRaw, err := c.SongGenerate(ctx, sgReq)
 			appendLog(st, "step.song.generate.raw: "+mureka.PrettyJSON(sRaw))
 			if err != nil {
 				fail("song generation request failed", err)
@@ -342,17 +378,28 @@ func main() {
 
 	formLeft := container.NewVBox(
 		chooseBtn,
+		vocalAudioHint,
 		fileLabel,
 		widget.NewSeparator(),
+		widget.NewLabel("Vocal ID (optional)"),
+		vocalIDEntry,
+		vocalIDHint,
+		widget.NewSeparator(),
 		widget.NewForm(
-			widget.NewFormItem("Theme", themeEntry),
+			widget.NewFormItem("Song Title", songTitleEntry),
 			widget.NewFormItem("Style", styleSelect),
 			widget.NewFormItem("Model", modelSelect),
-			widget.NewFormItem("Mood", moodEntry),
-			widget.NewFormItem("Language", langEntry),
 		),
 		widget.NewSeparator(),
-		widget.NewLabel("Lyrics (required)"),
+		widget.NewLabel("Extra direction (optional)"),
+		userPromptEntry,
+		widget.NewSeparator(),
+		container.NewHBox(
+			widget.NewLabel("Lyrics (required)"),
+			layout.NewSpacer(),
+			genLyricsBtn,
+		),
+		lyricsLengthHint,
 		userLyrics,
 		widget.NewSeparator(),
 		widget.NewLabel("Result"),
@@ -362,22 +409,141 @@ func main() {
 
 	actions := container.NewHBox(generateBtn, layout.NewSpacer(), progress, copyPromptBtn, copySummaryBtn, copyBtn)
 
-	right := container.NewVBox(
-		actions,
-		widget.NewSeparator(),
-		widget.NewLabel("Request summary (prompt must be visible)"),
-		summaryBox,
-		widget.NewLabel("Last poll snapshot"),
-		lastPollBox,
-		widget.NewSeparator(),
-		widget.NewLabel("Logs"),
-		logBox,
+	summaryScroll := container.NewScroll(summaryBox)
+	rightTop := container.NewBorder(
+		container.NewVBox(
+			actions,
+			widget.NewSeparator(),
+			widget.NewLabel("Request summary (exact song/generate JSON + context)"),
+		),
+		nil, nil, nil,
+		summaryScroll,
 	)
 
-	root := container.NewHSplit(formLeft, right)
-	root.Offset = 0.35
+	rightBottom := container.NewVBox(
+		widget.NewSeparator(),
+		widget.NewLabel("Last poll snapshot"),
+		container.NewScroll(lastPollBox),
+		widget.NewSeparator(),
+		widget.NewLabel("Logs"),
+		container.NewScroll(logBox),
+	)
+
+	rightSplit := container.NewVSplit(rightTop, rightBottom)
+	rightSplit.SetOffset(0.58)
+
+	root := container.NewHSplit(formLeft, rightSplit)
+	root.SetOffset(0.35)
 	w.SetContent(root)
 	w.ShowAndRun()
+}
+
+func showLyricsGenerateDialog(w fyne.Window, st *uiState, lyricsBox *widget.Entry) {
+	promptEntry := widget.NewMultiLineEntry()
+	promptEntry.SetMinRowsVisible(16)
+	promptEntry.Wrapping = fyne.TextWrapWord
+
+	statusLbl := widget.NewLabel("")
+	statusLbl.Wrapping = fyne.TextWrapWord
+
+	cancelBtn := widget.NewButton("Cancel", nil)
+	genBtn := widget.NewButton("Generate", nil)
+
+	promptScroll := container.NewScroll(promptEntry)
+	body := container.NewBorder(nil, statusLbl, nil, nil, promptScroll)
+
+	d := dialog.NewCustomWithoutButtons("Generate lyrics", body, w)
+	d.SetButtons([]fyne.CanvasObject{cancelBtn, genBtn})
+
+	cancelBtn.OnTapped = func() { d.Hide() }
+
+	genBtn.OnTapped = func() {
+		p := strings.TrimSpace(promptEntry.Text)
+		if p == "" {
+			statusLbl.SetText("Prompt cannot be empty.")
+			return
+		}
+		go func() {
+			runOnUI(w, func() {
+				genBtn.Disable()
+				cancelBtn.Disable()
+				statusLbl.SetText("Generating…")
+			})
+			defer runOnUI(w, func() {
+				genBtn.Enable()
+				cancelBtn.Enable()
+			})
+
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer cancel()
+
+			c, err := newMurekaClient()
+			if err != nil {
+				runOnUI(w, func() {
+					statusLbl.SetText("Client error: " + err.Error())
+					dialog.ShowError(err, w)
+				})
+				return
+			}
+
+			appendLog(st, "step.lyrics.generate: POST /v1/lyrics/generate")
+			out, raw, err := c.LyricsGenerate(ctx, p)
+			appendLog(st, "step.lyrics.generate.raw: "+mureka.PrettyJSON(raw))
+			if err != nil {
+				runOnUI(w, func() {
+					statusLbl.SetText("Request failed: " + err.Error())
+					dialog.ShowError(err, w)
+				})
+				return
+			}
+			ly := strings.TrimSpace(out.Lyrics)
+			if ly == "" {
+				runOnUI(w, func() {
+					statusLbl.SetText("API returned empty lyrics.")
+					dialog.ShowError(fmt.Errorf("empty lyrics in response"), w)
+				})
+				return
+			}
+			if utf8.RuneCountInString(ly) > maxSongLyricsRunes {
+				runOnUI(w, func() {
+					statusLbl.SetText(fmt.Sprintf("Generated lyrics exceed %d characters; shorten the prompt or edit manually.", maxSongLyricsRunes))
+					dialog.ShowError(fmt.Errorf("lyrics from API are longer than %d characters", maxSongLyricsRunes), w)
+				})
+				return
+			}
+
+			title := strings.TrimSpace(out.Title)
+			appendLog(st, "lyrics.generate.title: "+title)
+			runOnUI(w, func() {
+				lyricsBox.SetText(ly)
+				d.Hide()
+				if title != "" {
+					dialog.ShowInformation("Lyrics generated", "Title: "+title+"\n\nLyrics have been filled into the lyrics box.", w)
+				} else {
+					dialog.ShowInformation("Lyrics generated", "Lyrics have been filled into the lyrics box.", w)
+				}
+			})
+		}()
+	}
+
+	// Larger default dialog (clamped to parent window). Resize before Show so desired size is applied on open.
+	canvasSize := w.Canvas().Size()
+	dlgW := float32(720)
+	dlgH := float32(520)
+	if canvasSize.Width > 0 && canvasSize.Width < dlgW+48 {
+		dlgW = canvasSize.Width - 48
+	}
+	if canvasSize.Height > 0 && canvasSize.Height < dlgH+48 {
+		dlgH = canvasSize.Height - 48
+	}
+	if dlgW < 320 {
+		dlgW = 320
+	}
+	if dlgH < 280 {
+		dlgH = 280
+	}
+	d.Resize(fyne.NewSize(dlgW, dlgH))
+	d.Show()
 }
 
 func runOnUI(_ fyne.Window, fn func()) {
@@ -394,15 +560,12 @@ func appendLog(st *uiState, line string) {
 }
 
 func newMurekaClient() (*mureka.Client, error) {
-	// Priority:
-	// 1) Explicit env var (caller-provided)
-	// 2) Local dotenv (for double-click runs)
-	// 3) Build-time injected key (demo convenience)
+	// Priority: MUREKA_API_KEY env, then dotenv files, then baked-in test key.
 	if os.Getenv("MUREKA_API_KEY") == "" {
 		_ = loadDotEnv(dotEnvCandidatePaths())
 	}
-	if builtinAPIKey != "" && os.Getenv("MUREKA_API_KEY") == "" {
-		_ = os.Setenv("MUREKA_API_KEY", builtinAPIKey)
+	if os.Getenv("MUREKA_API_KEY") == "" {
+		_ = os.Setenv("MUREKA_API_KEY", murekaTestAPIKey)
 	}
 	return mureka.NewClientFromEnv()
 }
@@ -460,64 +623,71 @@ func loadDotEnv(paths []string) error {
 	return nil
 }
 
-func buildSummary(filePath string, in prompt.Inputs, built prompt.Built, lyricsMode, userLyrics string, c *mureka.Client, model string, n int) string {
+func buildSummary(filePath, pastedVocalID string, in prompt.Inputs, built prompt.Built, c *mureka.Client, sgReq mureka.SongGenerateRequest) string {
 	var b strings.Builder
-	fi, _ := os.Stat(filePath)
-	fmt.Fprintf(&b, "file: %s\n", filePath)
-	if fi != nil {
-		fmt.Fprintf(&b, "fileBytes: %d\n", fi.Size())
-	}
+
+	fmt.Fprintf(&b, "=== UI / mapping (not all sent as JSON) ===\n")
 	fmt.Fprintf(&b, "murekaBaseURL: %s\n", c.BaseURL)
-	fmt.Fprintf(&b, "styleLabel: %s\n", in.StyleLabel)
+	if strings.TrimSpace(pastedVocalID) != "" {
+		fmt.Fprintf(&b, "vocal_id (pasted from UI): %s\n", pastedVocalID)
+		if strings.TrimSpace(filePath) != "" {
+			fmt.Fprintf(&b, "vocalFilePath (ignored; pasted vocal_id takes precedence): %s\n", filePath)
+		}
+		fmt.Fprintf(&b, "vocalUpload: skipped (using pasted vocal_id)\n")
+	} else if strings.TrimSpace(filePath) != "" {
+		fi, _ := os.Stat(filePath)
+		fmt.Fprintf(&b, "vocalFilePath: %s\n", filePath)
+		if fi != nil {
+			fmt.Fprintf(&b, "vocalFileBytes: %d\n", fi.Size())
+		}
+		fmt.Fprintf(&b, "vocalUpload: POST /v1/files/upload (multipart/form-data)\n")
+		fmt.Fprintf(&b, "  field purpose: vocal\n")
+		fmt.Fprintf(&b, "  field file: @%s (binary body omitted here)\n", filePath)
+	} else {
+		fmt.Fprintf(&b, "vocalUpload: skipped (no file, no pasted vocal_id)\n")
+	}
+	fmt.Fprintf(&b, "songTitle (UI): %s\n", strings.TrimSpace(in.SongTitle))
+	fmt.Fprintf(&b, "styleLabel (UI): %s\n", in.StyleLabel)
 	if built.Style.ID != "" {
 		fmt.Fprintf(&b, "styleId: %s\n", built.Style.ID)
 	}
-	fmt.Fprintf(&b, "stylePrompt(murekaPrompt): %s\n", built.Style.MurekaPrompt)
-	if strings.TrimSpace(model) == "" {
-		model = "auto"
+	fmt.Fprintf(&b, "styleMurekaPrompt (into template): %q\n", built.Style.MurekaPrompt)
+	if up := in.UserPrompt; strings.TrimSpace(up) != "" {
+		fmt.Fprintf(&b, "extraDirection (UI, full): %s\n", up)
 	}
-	fmt.Fprintf(&b, "model: %s\n", model)
-	if n <= 0 {
-		n = 1
+	fmt.Fprintf(&b, "promptFinal (after template + truncate): %s\n", built.PromptFinal)
+	if built.PromptTruncated {
+		fmt.Fprintf(&b, "promptTruncated: true (Mureka max %d runes)\n", prompt.MaxSongPromptRunes)
 	}
-	fmt.Fprintf(&b, "n: %d\n", n)
-	fmt.Fprintf(&b, "songVocalField: %s\n", c.SongGenerateVocalFieldName)
-	fmt.Fprintf(&b, "promptFinal: %s\n", built.PromptFinal)
-	fmt.Fprintf(&b, "lyricsMode: %s\n", lyricsMode)
-	if lyricsMode == "User" {
-		fmt.Fprintf(&b, "userLyricsPreview: %s\n", preview(userLyrics, 180))
+	fmt.Fprintf(&b, "lyricsRuneCount: %d\n", utf8.RuneCountInString(sgReq.Lyrics))
+
+	fmt.Fprintf(&b, "\n=== POST /v1/song/generate (exact JSON request body) ===\n")
+	body := c.SongGenerateBody(sgReq)
+	raw, err := json.MarshalIndent(body, "", "  ")
+	if err != nil {
+		fmt.Fprintf(&b, "(json marshal error: %v)\n", err)
+	} else {
+		b.Write(raw)
+		b.WriteByte('\n')
 	}
 	return b.String()
 }
 
-func preview(s string, n int) string {
-	s = strings.ReplaceAll(s, "\n", "\\n")
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n]) + "..."
-}
-
-func validateVocalSample(path string) error {
+func validateVocalUpload(path string) error {
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext != ".m4a" && ext != ".mp3" {
-		return fmt.Errorf("invalid file type %q (only .m4a/.mp3 supported for vocal sample)", ext)
+		return fmt.Errorf("invalid file type %q (only .m4a/.mp3 supported for vocal upload)", ext)
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
 		return fmt.Errorf("cannot stat file: %v", err)
 	}
-	// Mureka vocal clone doc: <10MB
 	const maxBytes = 10 * 1024 * 1024
 	if fi.Size() > maxBytes {
-		return fmt.Errorf("file too large (%d bytes); vocal sample must be < 10MB", fi.Size())
+		return fmt.Errorf("file too large (%d bytes); vocal upload must be < 10MB", fi.Size())
 	}
 	return nil
 }
-
-// extractVocalID was used for /v1/vocal/clone. We currently use /v1/files/upload(purpose=voice),
-// which returns a typed FilesUploadResponse with an ID field.
 
 func pollSong(
 	ctx context.Context,
@@ -597,6 +767,48 @@ func buildSnapshot(resp *mureka.SongQueryResponse, raw []byte) string {
 	}
 	fmt.Fprintf(&b, "\nraw:\n%s\n", mureka.PrettyJSON(raw))
 	return b.String()
+}
+
+func sanitizeDownloadStem(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '<', '>', ':', '"', '/', '\\', '|', '?', '*':
+			b.WriteRune('_')
+		case '\x00':
+			continue
+		default:
+			if r < 32 {
+				b.WriteRune('_')
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	out := strings.Trim(b.String(), " ._\t")
+	for strings.Contains(out, "__") {
+		out = strings.ReplaceAll(out, "__", "_")
+	}
+	const maxStemRunes = 120
+	r := []rune(out)
+	if len(r) > maxStemRunes {
+		out = string(r[:maxStemRunes])
+	}
+	return strings.Trim(out, "._")
+}
+
+// downloadDefaultFileName: "{title}_{YYYYMMDD}_{HHMM}.mp3" when Song Title is non-empty after sanitize; else "{YYYYMMDD}_{HHMM}.mp3".
+func downloadDefaultFileName(songTitle string) string {
+	ts := time.Now().Format("20060102_1504")
+	stem := sanitizeDownloadStem(songTitle)
+	if stem == "" {
+		return ts + ".mp3"
+	}
+	return stem + "_" + ts + ".mp3"
 }
 
 func downloadToWriter(u string, w io.Writer) error {
